@@ -235,8 +235,10 @@ final class ProductApplier
                 if (!is_array($words['options'])) {
                     $entry['invalid'] = true;
                 } else {
+                    // Textarea cleaning: an option may span lines ("Silver 925.\nDouble-sided."),
+                    // and its key must match the stored option exactly.
                     foreach ($words['options'] as $old => $new) {
-                        $entry['options'][sanitize_text_field((string) $old)] = sanitize_text_field(is_scalar($new) ? (string) $new : '');
+                        $entry['options'][sanitize_textarea_field((string) $old)] = sanitize_textarea_field(is_scalar($new) ? (string) $new : '');
                     }
                 }
             }
