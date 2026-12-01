@@ -105,6 +105,7 @@ final class StagingModule implements Module
             }
         }
         if ($this->is_enabled('require_login')) {
+            add_action('template_redirect', [new LoginPage(), 'handle'], 0);
             add_action('template_redirect', [$this, 'enforce_require_login'], 1);
             add_filter('rest_authentication_errors', [$this, 'block_unauthenticated_rest'], 99);
         }
@@ -270,7 +271,7 @@ final class StagingModule implements Module
                         __('Adds noindex/nofollow robots meta and X-Robots-Tag header.', 'valolink-plugin')); ?>
                     <?php $this->checkbox_row('require_login',
                         __('Require login for frontend', 'valolink-plugin'),
-                        __('Non-logged-in visitors are redirected to wp-login.php. Also blocks unauthenticated REST API calls. Guests with a bypass cookie can still preview.', 'valolink-plugin')); ?>
+                        __('Non-logged-in visitors get the sign-in page below instead of the site. Also blocks unauthenticated REST API calls. Guests with a bypass cookie can still preview.', 'valolink-plugin')); ?>
                     <tr>
                         <th scope="row"><?php esc_html_e('"Coming soon" redirect', 'valolink-plugin'); ?></th>
                         <td>
@@ -391,6 +392,10 @@ final class StagingModule implements Module
 
                 <?php submit_button(__('Save Staging Settings', 'valolink-plugin')); ?>
             </form>
+
+            <h2><?php esc_html_e('Sign-in link', 'valolink-plugin'); ?></h2>
+            <p class="description"><?php esc_html_e('With "Require login" on, this is the sign-in page for people who have a user account here, e.g. a customer leaving comments. It logs them in to WordPress and returns them to the page the link points at (here the front page), not to wp-admin. Put a username after the = to pre-fill it; the parameter works on any page URL.', 'valolink-plugin'); ?></p>
+            <p><code><?php echo esc_html(LoginPage::url(home_url('/')) . 'username'); ?></code></p>
 
             <h2><?php esc_html_e('Guest bypass link', 'valolink-plugin'); ?></h2>
             <p class="description"><?php esc_html_e('Share this URL to let guests browse the staging site without logging in. The link sets a 24-hour cookie on first visit. Regenerating creates a new token and invalidates the old one.', 'valolink-plugin'); ?></p>
@@ -666,7 +671,10 @@ final class StagingModule implements Module
         }
 
         $current_url = home_url(add_query_arg(null, null));
-        wp_safe_redirect(wp_login_url($current_url));
+        // The copy's own sign-in page, which returns here; not wp-login.php,
+        // which would send a reviewer on to wp-admin.
+        nocache_headers();
+        wp_safe_redirect(LoginPage::url($current_url));
         exit;
     }
 
