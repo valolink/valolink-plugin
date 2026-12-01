@@ -116,6 +116,10 @@ security fixes keep the old version number — CloudLinux's alt-php 8.4.26 rebui
 treats a build made after an advisory was published as carrying its fix. `sapi` is `PHP_SAPI`
 (`fpm-fcgi`, `litespeed`, `apache2handler`, …).
 
+`umami` (since 0.2.25, part of `/status` after `staging`): `{ "module_enabled": true,
+"website_id": "ab226a42-…" }` — whether the Umami module is on and which Umami website it
+reports to (`null` when none is set). Both null when it cannot be read.
+
 Use `null` for any field that cannot be determined rather than omitting it. EngineLink handles nulls.
 
 Do not include credentials, secret keys, or file system paths anywhere in the response.
@@ -330,3 +334,47 @@ out), `paid` (processing + completed), `pending` (pending payment), `failed`
 { "woocommerce": true, "since": "…",
   "hours": [ { "hour": "2026-10-29T09:00:00+00:00", "created": 2, "paid": 2, "pending": 0, "failed": 0 } ] }
 ```
+
+---
+
+### GET, PUT /wp-json/enginelink/v1/modules/{module}
+
+Since 0.2.25. Lets EngineLink switch a module on or off and set it up, for the modules listed
+in `EngineLinkModule::REMOTE_MODULES` only — today `umami`. Any other module id, this module's
+own included, is a `404` `valolink_no_such_module`: the key cannot reach Security or Staging,
+or change itself. A module opts in by implementing `RemoteSettings`, and its values go through
+the same validation as its wp-admin form.
+
+`GET` answers the module's state:
+
+```json
+{
+  "module": "umami",
+  "enabled": true,
+  "settings": {
+    "website_id": "ab226a42-4040-4181-8b89-f256b4ea0d2a",
+    "consent": "none",
+    "exclude_search": false,
+    "test_mode": false,
+    "ev_contact": true, "ev_downloads": true, "ev_outbound": true, "ev_forms": true,
+    "ev_not_found": true, "ev_search": false, "woo_browser": true, "woo_purchase": true,
+    "download_extensions": ["pdf", "doc", "zip"],
+    "rules": [ { "selector": "a.cta", "event": "cta_click" } ]
+  }
+}
+```
+
+`PUT` (POST and PATCH too) takes a JSON body with `enabled` and/or `settings`; whatever is left
+out stays as it is, so `{"enabled": true, "settings": {"website_id": "…"}}` adds the tracker and
+touches nothing else. It answers the state after the change plus `cache_purged` (true when
+something changed and WP Rocket's cache was cleared; other page caches are not touched).
+`settings` is in the shape `GET` gives, so it can be sent back as read.
+
+Umami's settings: `website_id` (the Umami website UUID; `""` or `null` clears it and the
+tracker is not printed), `consent` (`none` = track without asking, `auto` = wait for the
+consent plugin's statistics consent), the booleans above, `download_extensions` (a list, or one
+separated string), `rules` (a list of `{selector, event}`, at most 50; event names are
+`a-z 0-9 _ -`).
+
+A refused request changes nothing, the switch included: `400` `invalid_body`,
+`unknown_setting`, `invalid_website_id`, `invalid_consent`, `invalid_rules`.

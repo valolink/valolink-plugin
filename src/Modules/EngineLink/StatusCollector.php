@@ -20,7 +20,30 @@ final class StatusCollector
             'database'       => $this->database(),
             'health'         => $this->health(),
             'staging'        => $this->staging(),
+            'umami'          => $this->umami(),
         ];
+    }
+
+    /**
+     * Whether the Umami module is on and which Umami website it reports to
+     * (null when none is set), so EngineLink can tell a site without the
+     * tracker from one that has it. Never throws.
+     *
+     * @return array{module_enabled: bool|null, website_id: string|null}
+     */
+    private function umami(): array
+    {
+        try {
+            $settings   = new \Valolink\Plugin\Settings();
+            $website_id = (new \Valolink\Plugin\Modules\Umami\UmamiModule($settings))->website_id();
+
+            return [
+                'module_enabled' => $settings->is_module_enabled(\Valolink\Plugin\Modules\Umami\UmamiModule::MODULE_ID),
+                'website_id'     => $website_id !== '' ? $website_id : null,
+            ];
+        } catch (\Throwable $e) {
+            return ['module_enabled' => null, 'website_id' => null];
+        }
     }
 
     /**

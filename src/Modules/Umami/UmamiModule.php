@@ -8,6 +8,7 @@ use Valolink\Plugin\Admin\SettingsPage;
 use Valolink\Plugin\Context;
 use Valolink\Plugin\Module;
 use Valolink\Plugin\Modules\Staging\StagingDetector;
+use Valolink\Plugin\RemoteSettings;
 use Valolink\Plugin\Settings;
 
 /**
@@ -33,7 +34,7 @@ use Valolink\Plugin\Settings;
  * Its `data-auto-pageview="false"` is not supported by the tracker our server
  * sends, so here the tracker counts its own pageviews.
  */
-final class UmamiModule implements Module
+final class UmamiModule implements Module, RemoteSettings
 {
     public const MODULE_ID    = 'umami';
     public const SUBPAGE_SLUG = 'valolink-umami';
@@ -517,40 +518,138 @@ final class UmamiModule implements Module
         }
         check_admin_referer(self::NONCE_ACTION);
 
-        $raw        = isset($_POST['website_id']) ? sanitize_text_field(wp_unslash((string) $_POST['website_id'])) : '';
-        $website_id = strtolower(trim($raw));
-        $args       = ['page' => self::SUBPAGE_SLUG];
-
-        if ($website_id !== '' && preg_match(self::UUID_PATTERN, $website_id) !== 1) {
-            wp_safe_redirect(add_query_arg($args + ['invalid' => '1'], admin_url('admin.php')));
-            exit;
-        }
-
-        $settings = [
-            'website_id'          => $website_id,
+        $input = [
+            'website_id'          => isset($_POST['website_id']) ? sanitize_text_field(wp_unslash((string) $_POST['website_id'])) : '',
             'exclude_search'      => !empty($_POST['exclude_search']),
             'test_mode'           => !empty($_POST['test_mode']),
             'consent'             => (isset($_POST['consent']) && $_POST['consent'] === self::CONSENT_AUTO) ? self::CONSENT_AUTO : self::CONSENT_NONE,
-            'download_extensions' => implode(', ', self::parse_extensions(isset($_POST['download_extensions']) ? sanitize_text_field(wp_unslash((string) $_POST['download_extensions'])) : '')),
+            'download_extensions' => isset($_POST['download_extensions']) ? sanitize_text_field(wp_unslash((string) $_POST['download_extensions'])) : '',
+            'rules'               => isset($_POST['rules']) ? wp_unslash((string) $_POST['rules']) : '',
         ];
         foreach (array_keys(self::EVENT_TOGGLES) as $key) {
             // The WooCommerce toggles are only on the page when WooCommerce is active.
             if (str_starts_with($key, 'woo_') && !function_exists('WC')) {
                 continue;
             }
-            $settings[$key] = !empty($_POST[$key]);
+            $input[$key] = !empty($_POST[$key]);
         }
-        $parsed            = self::parse_rules(isset($_POST['rules']) ? sanitize_textarea_field(wp_unslash((string) $_POST['rules'])) : '');
-        $settings['rules'] = $parsed['rules'];
 
-        $this->settings->set_module_settings(self::MODULE_ID, $settings);
+        $args  = ['page' => self::SUBPAGE_SLUG];
+        $clean = self::clean_settings($input);
+        if (is_wp_error($clean)) {
+            wp_safe_redirect(add_query_arg($args + ['invalid' => '1'], admin_url('admin.php')));
+            exit;
+        }
+
+        $this->settings->set_module_settings(self::MODULE_ID, $clean['settings']);
 
         $args['updated'] = '1';
-        if ($parsed['skipped'] > 0) {
-            $args['skipped'] = (string) $parsed['skipped'];
+        if ($clean['skipped'] > 0) {
+            $args['skipped'] = (string) $clean['skipped'];
         }
         wp_safe_redirect(add_query_arg($args, admin_url('admin.php')));
         exit;
+    }
+
+    /**
+     * The given settings validated, for the wp-admin form and EngineLink
+     * alike. A key left out is not in the result, so it stays as it is.
+     * `download_extensions` is a list or a separated string, `rules` a list of
+     * {selector, event} or the form's "selector | event" lines.
+     *
+     * @param array<string, mixed> $input
+     * @return array{settings: array<string, mixed>, skipped: int}|\WP_Error
+     */
+    public static function clean_settings(array $input): array|\WP_Error
+    {
+        $flags   = array_merge(['exclude_search', 'test_mode'], array_keys(self::EVENT_TOGGLES));
+        $unknown = array_diff(array_keys($input), $flags, ['website_id', 'consent', 'download_extensions', 'rules']);
+        if ($unknown !== []) {
+            return new \WP_Error('unknown_setting', sprintf('Unknown setting: %s.', implode(', ', $unknown)), ['status' => 400]);
+        }
+
+        $settings = [];
+        $skipped  = 0;
+
+        if (array_key_exists('website_id', $input)) {
+            $website_id = is_string($input['website_id']) ? strtolower(trim($input['website_id'])) : ($input['website_id'] === null ? '' : '?');
+            if ($website_id !== '' && preg_match(self::UUID_PATTERN, $website_id) !== 1) {
+                return new \WP_Error('invalid_website_id', 'website_id is not an Umami website ID.', ['status' => 400]);
+            }
+            $settings['website_id'] = $website_id;
+        }
+        foreach ($flags as $key) {
+            if (array_key_exists($key, $input)) {
+                $settings[$key] = filter_var($input[$key], FILTER_VALIDATE_BOOLEAN);
+            }
+        }
+        if (array_key_exists('consent', $input)) {
+            if (!in_array($input['consent'], [self::CONSENT_NONE, self::CONSENT_AUTO], true)) {
+                return new \WP_Error('invalid_consent', sprintf('consent is "%s" or "%s".', self::CONSENT_NONE, self::CONSENT_AUTO), ['status' => 400]);
+            }
+            $settings['consent'] = $input['consent'];
+        }
+        if (array_key_exists('download_extensions', $input)) {
+            $raw = $input['download_extensions'];
+            $settings['download_extensions'] = implode(', ', self::parse_extensions(
+                is_array($raw) ? implode(' ', array_filter($raw, 'is_string')) : (is_string($raw) ? $raw : ''),
+            ));
+        }
+        if (array_key_exists('rules', $input)) {
+            $raw = $input['rules'];
+            if (is_array($raw)) {
+                $lines = [];
+                foreach ($raw as $rule) {
+                    $lines[] = is_array($rule) && is_string($rule['selector'] ?? null) && is_string($rule['event'] ?? null)
+                        ? str_replace(["\r", "\n"], ' ', $rule['selector']) . ' | ' . $rule['event']
+                        : '|';
+                }
+                $raw = implode("\n", $lines);
+            }
+            $parsed            = self::parse_rules(sanitize_textarea_field(is_string($raw) ? $raw : ''));
+            $settings['rules'] = $parsed['rules'];
+            $skipped           = $parsed['skipped'];
+        }
+
+        return ['settings' => $settings, 'skipped' => $skipped];
+    }
+
+    // -------------------------------------------------------------------------
+    // EngineLink (RemoteSettings)
+    // -------------------------------------------------------------------------
+
+    public function remote_settings(): array
+    {
+        $settings = [
+            'website_id'     => $this->website_id(),
+            'consent'        => $this->consent_mode(),
+            'exclude_search' => $this->exclude_search(),
+            'test_mode'      => $this->test_mode(),
+        ];
+        foreach (array_keys(self::EVENT_TOGGLES) as $key) {
+            $settings[$key] = $this->event_enabled($key);
+        }
+        $settings['download_extensions'] = $this->download_extensions();
+        $settings['rules']               = $this->rules();
+
+        return $settings;
+    }
+
+    /** A rule that does not parse is a refusal here: nobody is looking at a "skipped" notice. */
+    public function apply_remote_settings(array $input): true|\WP_Error
+    {
+        $clean = self::clean_settings($input);
+        if (is_wp_error($clean)) {
+            return $clean;
+        }
+        if ($clean['skipped'] > 0) {
+            return new \WP_Error('invalid_rules', sprintf('%d of the rules cannot be used: each needs a selector and an event name (a-z, 0-9, _ and -).', $clean['skipped']), ['status' => 400]);
+        }
+        if ($clean['settings'] !== []) {
+            $this->settings->set_module_settings(self::MODULE_ID, $clean['settings']);
+        }
+
+        return true;
     }
 
     /**
