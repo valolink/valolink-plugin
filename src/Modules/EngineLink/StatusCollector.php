@@ -88,24 +88,27 @@ final class StatusCollector
         ] + PhpBuild::collect();
     }
 
+    /** The active theme and, under a child theme, its parent: the parent carries the code and the updates. */
     private function themes(): array
     {
         $theme       = wp_get_theme();
         $update_data = get_site_transient('update_themes');
-        $update      = is_object($update_data) && is_array($update_data->response ?? null)
-            ? ($update_data->response[$theme->get_stylesheet()] ?? null)
-            : null;
+        $offers      = is_object($update_data) && is_array($update_data->response ?? null) ? $update_data->response : [];
 
-        return [
-            'active' => [
+        $describe = static function (\WP_Theme $theme) use ($offers): array {
+            $update = $offers[$theme->get_stylesheet()] ?? null;
+            return [
                 'name'             => $theme->get('Name'),
                 'slug'             => $theme->get_stylesheet(),
                 'version'          => $theme->get('Version'),
                 'author'           => wp_strip_all_tags((string) $theme->get('Author')),
                 'update_available' => is_array($update),
                 'new_version'      => is_array($update) ? ($update['new_version'] ?? null) : null,
-            ],
-        ];
+            ];
+        };
+
+        $parent = $theme->parent();
+        return ['active' => $describe($theme)] + ($parent instanceof \WP_Theme ? ['parent' => $describe($parent)] : []);
     }
 
     private function plugins(): array

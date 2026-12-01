@@ -179,6 +179,11 @@ breaks the site has to be fixed by hand. `/status` gained `themes.active.update_
 `new_version` and `updates.minor_wordpress_version` (the release `core` installs without `major`)
 in the same version.
 
+Under a child theme `/status` also carries `themes.parent`, in the shape of `themes.active` (since
+0.2.25): the parent has the code, the version and the updates. EngineLink reads it for the
+vulnerability check and for plugins that ship with a theme and are offered their update only after
+the theme's (Avada Builder and Core): it updates the parent with `type: theme` first.
+
 Tested 2026-11-20 on the localwp scratch site (`tests/site-update-wp.php`): akismet 5.7 → 5.7.2
 staying active, twentytwentythree → 1.7, core 7.1.4 → 7.1.5, front page 200 afterwards.
 
