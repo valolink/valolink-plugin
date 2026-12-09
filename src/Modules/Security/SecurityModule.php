@@ -31,6 +31,7 @@ final class SecurityModule implements Module
         'login_timing_guard',
         'login_attempt_limit',
         'disable_file_editing',
+        'mixed_content_fixer',
         'header_hsts',
         'header_xframe',
         'header_nosniff',
@@ -131,6 +132,10 @@ final class SecurityModule implements Module
 
         if ($this->is_enabled('disable_file_editing')) {
             add_filter('map_meta_cap', [$this, 'deny_file_editing'], 10, 2);
+        }
+
+        if ($this->is_enabled('mixed_content_fixer')) {
+            (new MixedContentFixer())->register();
         }
 
         if ($this->any_header_enabled()) {
@@ -238,6 +243,15 @@ final class SecurityModule implements Module
                         'disable_file_editing',
                         __('Disable theme/plugin file editing', 'valolink-plugin'),
                         __('Hides Appearance → Theme File Editor and Plugins → Plugin File Editor. Prevents code execution via a compromised admin account.', 'valolink-plugin'),
+                    ); ?>
+                </tbody></table>
+
+                <h2><?php esc_html_e('HTTPS', 'valolink-plugin'); ?></h2>
+                <table class="form-table" role="presentation"><tbody>
+                    <?php $this->checkbox_row(
+                        'mixed_content_fixer',
+                        __('Fix mixed content', 'valolink-plugin'),
+                        __('Rewrites http:// to https:// in front-end pages on their way out: every URL of this site\'s own address, and for other addresses the scripts, styles, images, iframes and form targets. For a site whose database still holds old http:// URLs — the lasting fix is a search-replace there. Each fixed page reports how many URLs it rewrote in the X-Valolink-Mixed-Content response header; when pages answer fixed=0, switch this off. Clear the page cache after changing it.', 'valolink-plugin'),
                     ); ?>
                 </tbody></table>
 
