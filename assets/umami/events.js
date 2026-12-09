@@ -4,7 +4,8 @@
  * Contact clicks, downloads, outbound links, form successes, 404s, searches and
  * the site's own CSS-selector rules, sent with umami.track(). With consent
  * required this script also loads the tracker, once the cookie banner gives
- * statistics consent. In test mode every send is cancelled and written to the
+ * statistics consent; with delayed loading, at the visitor's first
+ * interaction (both, when both are on). In test mode every send is cancelled and written to the
  * console instead.
  *
  * Exposes window.ValolinkUmami = { track, onReady } for woo.js.
@@ -25,6 +26,8 @@
   let allowed = c.consent !== 'auto';
   let isReady = false;
   let injected = false;
+  // With delayed loading the tracker waits for the visitor's first interaction.
+  let interacted = !c.delay;
   // The tracker sends its pageview when the document completes; page events
   // wait for that, so that in Umami they follow the pageview they belong to.
   let pageLoaded = document.readyState === 'complete';
@@ -114,10 +117,10 @@
   window.ValolinkUmami = { track, onReady };
 
   // ---------------------------------------------------------------------------
-  // Consent (only when the site waits for it)
+  // Loading the tracker from here (consent, delayed loading)
 
   function injectTracker() {
-    if (injected || !c.tracker) return;
+    if (injected || !c.tracker || !allowed || !interacted) return;
     injected = true;
     const script = document.createElement('script');
     script.src = c.tracker.src;
@@ -226,6 +229,20 @@
     detectConsent();
     // Banners often start after this script.
     if (document.readyState !== 'complete') window.addEventListener('load', detectConsent, { once: true });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Delayed loading (only when the site asks for it)
+
+  if (c.delay) {
+    const interactions = ['scroll', 'mousemove', 'touchstart', 'keydown', 'click'];
+    const options = { passive: true, capture: true };
+    const onInteraction = () => {
+      interactions.forEach((type) => window.removeEventListener(type, onInteraction, options));
+      interacted = true;
+      injectTracker();
+    };
+    interactions.forEach((type) => window.addEventListener(type, onInteraction, options));
   }
 
   // ---------------------------------------------------------------------------
@@ -361,7 +378,7 @@
   // ---------------------------------------------------------------------------
   // Start
 
-  if (c.consent !== 'auto') {
+  if (!c.tracker) {
     // The tracker tag comes before this script; if an optimiser reordered
     // them, wait for it.
     checkReady();

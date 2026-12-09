@@ -115,13 +115,14 @@ try {
 
     [$status, $data] = call('PUT', 'umami', ['settings' => [
         'consent'             => 'auto',
+        'delay_load'          => true,
         'ev_search'           => true,
         'ev_outbound'         => false,
         'download_extensions' => ['PDF', '.zip', 'b@d'],
         'rules'               => [['selector' => 'a.cta | .x', 'event' => 'cta_click']],
     ]]);
     $s = $data['settings'] ?? [];
-    check('settings saved, the rest left alone', $status === 200 && $s['consent'] === 'auto' && $s['ev_search'] === true && $s['ev_outbound'] === false
+    check('settings saved, the rest left alone', $status === 200 && $s['consent'] === 'auto' && $s['delay_load'] === true && $s['ev_search'] === true && $s['ev_outbound'] === false
         && $s['website_id'] === ID && $data['enabled'] === true && $s['ev_contact'] === true, wp_json_encode($data));
     check('extensions cleaned as on the settings page', $s['download_extensions'] === ['pdf', 'zip'], wp_json_encode($s['download_extensions']));
     check('a rule round-trips, the selector\'s own | kept', $s['rules'] === [['selector' => 'a.cta | .x', 'event' => 'cta_click']], wp_json_encode($s['rules']));

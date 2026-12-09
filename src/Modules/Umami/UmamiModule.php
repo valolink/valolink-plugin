@@ -33,6 +33,11 @@ use Valolink\Plugin\Settings;
  * (João Costa, GPL-2.0-or-later, wordpress.org/plugins/webdig-dev-analytics).
  * Its `data-auto-pageview="false"` is not supported by the tracker our server
  * sends, so here the tracker counts its own pageviews.
+ *
+ * "Load on first interaction" (off by default) keeps the tracker tag out of
+ * the page; the event script adds it at the visitor's first scroll, move,
+ * touch, key or click. A page speed test then sees no third-party script, and
+ * a visitor who leaves without touching the page is not counted.
  */
 final class UmamiModule implements Module, RemoteSettings
 {
@@ -100,7 +105,9 @@ final class UmamiModule implements Module, RemoteSettings
         add_action('wp_head', [$this, 'print_tracker'], 1);
         add_action('wp_enqueue_scripts', [$this, 'enqueue_events']);
         // Delayed until the first click or scroll, a visitor who leaves without
-        // touching the page would never be counted.
+        // touching the page would never be counted. A site that wants that
+        // trade has the module's own setting; the event script, which does
+        // the waiting then, must still run at once.
         add_filter('rocket_delay_js_exclusions', [$this, 'exclude_from_rocket_delay']);
 
         if ($this->event_enabled('ev_forms')) {
@@ -154,8 +161,9 @@ final class UmamiModule implements Module, RemoteSettings
     {
         try {
             // With consent required the event script loads the tracker once
-            // statistics consent is given.
-            if ($this->mode() === 'off' || $this->consent_mode() === self::CONSENT_AUTO) {
+            // statistics consent is given; with delayed loading, at the first
+            // interaction.
+            if ($this->mode() === 'off' || $this->tracker_from_events_script()) {
                 return;
             }
             wp_print_script_tag(['defer' => true, 'src' => self::SCRIPT_URL] + $this->tracker_attributes());
@@ -192,7 +200,7 @@ final class UmamiModule implements Module, RemoteSettings
         if ($this->mode() === 'off') {
             return false;
         }
-        if ($this->mode() === 'debug' || $this->consent_mode() === self::CONSENT_AUTO || $this->rules() !== []) {
+        if ($this->mode() === 'debug' || $this->tracker_from_events_script() || $this->rules() !== []) {
             return true;
         }
         foreach (['ev_contact', 'ev_downloads', 'ev_outbound', 'ev_forms', 'ev_not_found', 'ev_search'] as $key) {
@@ -248,6 +256,7 @@ final class UmamiModule implements Module, RemoteSettings
         $config = [
             'debug'   => $this->mode() === 'debug',
             'consent' => $this->consent_mode(),
+            'delay'   => $this->delay_load(),
             'cookie'  => self::CONSENT_COOKIE,
             'events'  => [
                 'contact'   => $this->event_enabled('ev_contact'),
@@ -258,7 +267,7 @@ final class UmamiModule implements Module, RemoteSettings
             'rules'   => $this->rules(),
             'page'    => (object) $page,
         ];
-        if ($this->consent_mode() === self::CONSENT_AUTO) {
+        if ($this->tracker_from_events_script()) {
             $config['tracker'] = ['src' => self::SCRIPT_URL, 'attributes' => $this->tracker_attributes()];
         }
         if ($this->woo_browser_events()) {
@@ -417,6 +426,19 @@ final class UmamiModule implements Module, RemoteSettings
                             </p>
                         </td>
                     </tr>
+                    <tr>
+                        <th scope="row"><?php esc_html_e('Load on first interaction', 'valolink-plugin'); ?></th>
+                        <td>
+                            <label>
+                                <input type="checkbox" name="delay_load" value="1"
+                                       <?php checked($this->delay_load()); ?>>
+                                <?php esc_html_e('Load the tracker only when the visitor first scrolls, moves the mouse, touches the page or presses a key.', 'valolink-plugin'); ?>
+                            </label>
+                            <p class="description" style="max-width:700px;">
+                                <?php esc_html_e('For page speed scores: a speed test never interacts, so it sees no tracker. The price is in the numbers: a visitor who leaves without touching the page is not counted at all, so visits drop and the bounce rate looks better than it is, and a first click that leaves the page at once can be missed. Off by default.', 'valolink-plugin'); ?>
+                            </p>
+                        </td>
+                    </tr>
                 </tbody></table>
 
                 <h2><?php esc_html_e('Events', 'valolink-plugin'); ?></h2>
@@ -521,6 +543,7 @@ final class UmamiModule implements Module, RemoteSettings
         $input = [
             'website_id'          => isset($_POST['website_id']) ? sanitize_text_field(wp_unslash((string) $_POST['website_id'])) : '',
             'exclude_search'      => !empty($_POST['exclude_search']),
+            'delay_load'          => !empty($_POST['delay_load']),
             'test_mode'           => !empty($_POST['test_mode']),
             'consent'             => (isset($_POST['consent']) && $_POST['consent'] === self::CONSENT_AUTO) ? self::CONSENT_AUTO : self::CONSENT_NONE,
             'download_extensions' => isset($_POST['download_extensions']) ? sanitize_text_field(wp_unslash((string) $_POST['download_extensions'])) : '',
@@ -562,7 +585,7 @@ final class UmamiModule implements Module, RemoteSettings
      */
     public static function clean_settings(array $input): array|\WP_Error
     {
-        $flags   = array_merge(['exclude_search', 'test_mode'], array_keys(self::EVENT_TOGGLES));
+        $flags   = array_merge(['exclude_search', 'delay_load', 'test_mode'], array_keys(self::EVENT_TOGGLES));
         $unknown = array_diff(array_keys($input), $flags, ['website_id', 'consent', 'download_extensions', 'rules']);
         if ($unknown !== []) {
             return new \WP_Error('unknown_setting', sprintf('Unknown setting: %s.', implode(', ', $unknown)), ['status' => 400]);
@@ -624,6 +647,7 @@ final class UmamiModule implements Module, RemoteSettings
             'website_id'     => $this->website_id(),
             'consent'        => $this->consent_mode(),
             'exclude_search' => $this->exclude_search(),
+            'delay_load'     => $this->delay_load(),
             'test_mode'      => $this->test_mode(),
         ];
         foreach (array_keys(self::EVENT_TOGGLES) as $key) {
@@ -709,6 +733,17 @@ final class UmamiModule implements Module, RemoteSettings
         return $this->settings->get_module_setting(self::MODULE_ID, 'consent', self::CONSENT_NONE) === self::CONSENT_AUTO
             ? self::CONSENT_AUTO
             : self::CONSENT_NONE;
+    }
+
+    private function delay_load(): bool
+    {
+        return (bool) $this->settings->get_module_setting(self::MODULE_ID, 'delay_load', false);
+    }
+
+    /** No tracker tag in the page: the event script adds it when it may. */
+    private function tracker_from_events_script(): bool
+    {
+        return $this->consent_mode() === self::CONSENT_AUTO || $this->delay_load();
     }
 
     private function exclude_search(): bool

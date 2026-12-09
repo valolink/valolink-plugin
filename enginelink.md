@@ -355,6 +355,7 @@ the same validation as its wp-admin form.
     "website_id": "ab226a42-4040-4181-8b89-f256b4ea0d2a",
     "consent": "none",
     "exclude_search": false,
+    "delay_load": false,
     "test_mode": false,
     "ev_contact": true, "ev_downloads": true, "ev_outbound": true, "ev_forms": true,
     "ev_not_found": true, "ev_search": false, "woo_browser": true, "woo_purchase": true,
@@ -372,7 +373,9 @@ something changed and WP Rocket's cache was cleared; other page caches are not t
 
 Umami's settings: `website_id` (the Umami website UUID; `""` or `null` clears it and the
 tracker is not printed), `consent` (`none` = track without asking, `auto` = wait for the
-consent plugin's statistics consent), the booleans above, `download_extensions` (a list, or one
+consent plugin's statistics consent), the booleans above (`delay_load`, since 0.2.26: the
+tracker loads at the visitor's first interaction, for page speed scores, and visitors who never
+touch the page are not counted), `download_extensions` (a list, or one
 separated string), `rules` (a list of `{selector, event}`, at most 50; event names are
 `a-z 0-9 _ -`).
 
