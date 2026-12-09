@@ -49,6 +49,26 @@ final class Context
         );
     }
 
+    /**
+     * The same request, now known to be the login screen. A plugin that moves
+     * the login URL (WPS Hide Login's /hallinta) serves it through index.php
+     * and includes wp-login.php later, so detect() saw a frontend request.
+     */
+    public function as_login(): self
+    {
+        return new self(
+            is_admin: $this->is_admin,
+            is_ajax: $this->is_ajax,
+            ajax_action: $this->ajax_action,
+            is_rest: $this->is_rest,
+            rest_route: $this->rest_route,
+            is_cron: $this->is_cron,
+            is_cli: $this->is_cli,
+            is_login: true,
+            is_frontend: false,
+        );
+    }
+
     private static function looks_like_rest_request(): bool
     {
         $uri = isset($_SERVER['REQUEST_URI']) && is_string($_SERVER['REQUEST_URI'])
