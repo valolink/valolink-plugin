@@ -137,7 +137,8 @@ final class EmailModule implements Module
         // To
         $to = $atts['to'] ?? [];
         if (is_string($to)) {
-            $to = preg_split('/\s*,\s*/', $to) ?: [];
+            // On commas outside quotes: "Doe, Jane" <jane@example.com> is one recipient.
+            $to = preg_split('/,(?=(?:[^"]*"[^"]*")*[^"]*$)/', $to) ?: [];
         }
         $to = array_values(array_filter(array_map('trim', (array) $to), [self::class, 'is_recipient']));
         if (empty($to)) {
