@@ -58,6 +58,8 @@ final class Plugin
             if (defined('WP_CLI') && WP_CLI) {
                 \WP_CLI::add_command('valolink blocks', \Valolink\Plugin\Modules\Blocks\LocalStylesCommand::class);
                 \WP_CLI::add_command('valolink library', \Valolink\Plugin\Modules\Library\LibraryCommand::class);
+                \WP_CLI::add_command('valolink module', new \Valolink\Plugin\Cli\ModuleCommand($settings, $registry));
+                \WP_CLI::add_command('valolink staging', new \Valolink\Plugin\Modules\Staging\StatusCommand($settings));
             }
         } catch (\Throwable $e) {
             error_log(sprintf(
