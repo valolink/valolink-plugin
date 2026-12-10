@@ -54,17 +54,14 @@ final class EventLogger
         );
     }
 
+    /**
+     * REMOTE_ADDR only: X-Forwarded-For is the client's to write, so a log or a
+     * throttle keyed on it could be steered by the sender. Our nginx sets
+     * REMOTE_ADDR from Cloudflare's header itself where a site is behind it.
+     */
     public static function client_ip(): ?string
     {
-        foreach (['HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP', 'REMOTE_ADDR'] as $key) {
-            if (empty($_SERVER[$key])) {
-                continue;
-            }
-            $candidate = trim(explode(',', wp_unslash((string) $_SERVER[$key]))[0]);
-            if (filter_var($candidate, FILTER_VALIDATE_IP)) {
-                return $candidate;
-            }
-        }
-        return null;
+        $ip = isset($_SERVER['REMOTE_ADDR']) ? trim((string) wp_unslash($_SERVER['REMOTE_ADDR'])) : '';
+        return filter_var($ip, FILTER_VALIDATE_IP) ? $ip : null;
     }
 }

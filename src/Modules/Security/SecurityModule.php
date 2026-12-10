@@ -526,18 +526,11 @@ final class SecurityModule implements Module
         }
     }
 
+    /** REMOTE_ADDR only, as in LoginLimiter: a forwarded-for header is the client's to write. */
     private function client_ip(): string
     {
-        foreach (['HTTP_X_FORWARDED_FOR', 'HTTP_X_REAL_IP', 'REMOTE_ADDR'] as $key) {
-            if (empty($_SERVER[$key])) {
-                continue;
-            }
-            $ip = trim(explode(',', (string) wp_unslash($_SERVER[$key]))[0]);
-            if (filter_var($ip, FILTER_VALIDATE_IP)) {
-                return $ip;
-            }
-        }
-        return '?';
+        $ip = isset($_SERVER['REMOTE_ADDR']) ? trim((string) wp_unslash($_SERVER['REMOTE_ADDR'])) : '';
+        return filter_var($ip, FILTER_VALIDATE_IP) ? $ip : '?';
     }
 
     /**
