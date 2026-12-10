@@ -90,6 +90,9 @@ final class StagingModule implements Module
         // Bypass param runs before redirects so visitors can set the cookie first.
         add_action('init', [$this, 'process_bypass_param'], 1);
         add_action('admin_notices', [$this, 'render_admin_notice']);
+        // The notice is wp-admin only; the toolbar is also on the front end,
+        // where a copy looks exactly like production.
+        add_action('admin_bar_menu', [$this, 'add_admin_bar_marker'], 1);
 
         if ($this->is_enabled('block_indexing')) {
             add_filter('wp_robots',    [$this, 'filter_robots'], 1);
@@ -799,6 +802,17 @@ final class StagingModule implements Module
             </p>
         </div>
         <?php
+    }
+
+    /** Styled inline: one node, no stylesheet to enqueue. Runs only when the toolbar is shown, so never for a visitor. */
+    public function add_admin_bar_marker(\WP_Admin_Bar $bar): void
+    {
+        $bar->add_node([
+            'id'    => 'valolink-staging',
+            'title' => '<span style="background:#d63638;color:#fff;padding:2px 8px;border-radius:3px;font-weight:600;letter-spacing:.04em;">STAGING</span>',
+            'href'  => current_user_can('manage_options') ? admin_url('admin.php?page=' . self::SUBPAGE_SLUG) : false,
+            'meta'  => ['title' => __('Staging mode active', 'valolink-plugin')],
+        ]);
     }
 
     /** Module on, nothing declared: every admin screen says so until someone declares or switches the module off. */
