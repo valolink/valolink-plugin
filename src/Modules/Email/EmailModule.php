@@ -25,6 +25,7 @@ final class EmailModule implements Module
     public const TEST_ACTION   = 'valolink_test_email';
 
     private const API_URL = 'https://api.resend.com/emails';
+    private const ALERT_THROTTLE_KEY = 'valolink_email_alert_sent';
 
     /** SMTP / mail-routing plugins that would compete for wp_mail. */
     private const COMPETING_MAIL_PLUGINS = [
@@ -63,6 +64,7 @@ final class EmailModule implements Module
 
     public function uninstall(): void
     {
+        delete_transient(self::ALERT_THROTTLE_KEY);
         $this->settings->forget_module(self::MODULE_ID);
     }
 
@@ -121,8 +123,12 @@ final class EmailModule implements Module
         // From — forced setting wins; otherwise fall back to header, otherwise wp default.
         $force_email = (string) $this->setting('force_from_email');
         $force_name  = (string) $this->setting('force_from_name');
+        // pre_wp_mail runs before wp_mail() applies its own filters, so the
+        // sender name and content type plugins set through them (WooCommerce)
+        // are applied here. Not wp_mail_from: an address from a filter may be
+        // on a domain Resend has not verified, and the send would be refused.
         $from_email  = $force_email !== '' ? $force_email : ($parsed['from_email'] ?? (string) get_option('admin_email'));
-        $from_name   = $force_name  !== '' ? $force_name  : ($parsed['from_name']  ?? (string) get_bloginfo('name'));
+        $from_name   = $force_name  !== '' ? $force_name  : (string) apply_filters('wp_mail_from_name', $parsed['from_name'] ?? (string) get_bloginfo('name'));
         if (!is_email($from_email)) {
             throw new \RuntimeException('Invalid From email: ' . $from_email);
         }
@@ -133,7 +139,7 @@ final class EmailModule implements Module
         if (is_string($to)) {
             $to = preg_split('/\s*,\s*/', $to) ?: [];
         }
-        $to = array_values(array_filter(array_map('trim', (array) $to), 'is_email'));
+        $to = array_values(array_filter(array_map('trim', (array) $to), [self::class, 'is_recipient']));
         if (empty($to)) {
             throw new \RuntimeException('No valid To address.');
         }
@@ -163,7 +169,7 @@ final class EmailModule implements Module
         if (!empty($parsed['cc']))  $payload['cc']       = $parsed['cc'];
         if (!empty($bcc))           $payload['bcc']      = $bcc;
 
-        if ($parsed['content_type'] === 'text/html') {
+        if (strtolower(trim((string) apply_filters('wp_mail_content_type', $parsed['content_type']))) === 'text/html') {
             $payload['html'] = $message;
         } else {
             $payload['text'] = $message;
@@ -209,6 +215,15 @@ final class EmailModule implements Module
         }
     }
 
+    /** A bare address or the "Name <address>" form wp_mail() accepts; Resend takes both. */
+    private static function is_recipient(string $recipient): bool
+    {
+        if (preg_match('/<([^<>]+)>\s*$/', $recipient, $m)) {
+            $recipient = trim($m[1]);
+        }
+        return (bool) is_email($recipient);
+    }
+
     private function send_failure_alert(string $error, array $original_atts): void
     {
         $to = (string) $this->setting('alert_email');
@@ -218,6 +233,12 @@ final class EmailModule implements Module
         if (!is_email($to)) {
             return;
         }
+        // One alert an hour: an outage at Resend fails every send, and each
+        // would otherwise mail its own alert.
+        if (get_transient(self::ALERT_THROTTLE_KEY)) {
+            return;
+        }
+        set_transient(self::ALERT_THROTTLE_KEY, 1, HOUR_IN_SECONDS);
 
         $original_to = $original_atts['to'] ?? '';
         if (is_array($original_to)) $original_to = implode(', ', $original_to);
@@ -227,7 +248,9 @@ final class EmailModule implements Module
                  . "Error:   {$error}\n"
                  . "Subject: " . ($original_atts['subject'] ?? '(no subject)') . "\n"
                  . "To:      {$original_to}\n"
-                 . "Time:    " . current_time('mysql') . "\n";
+                 . "Time:    " . current_time('mysql') . "\n\n"
+                 . "Further failures within the next hour are not reported one by one"
+                 . " (the Event Log lists them when the Logging module is on).\n";
 
         // Bypass our own filter for this send (otherwise it loops).
         self::$is_sending_alert = true;
