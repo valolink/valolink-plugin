@@ -171,7 +171,24 @@ final class Updater
 
         $release     = $this->get_release();
         $new_version = $this->release_version($release);
-        if ($new_version === '' || version_compare($new_version, $this->version, '<=')) {
+        if ($new_version === '') {
+            return $transient; // GitHub did not answer: not known either way.
+        }
+        if (version_compare($new_version, $this->version, '<=')) {
+            // Checked and current. Core keeps this list for wordpress.org
+            // plugins; the settings page reads it to tell "up to date" from
+            // "not checked yet".
+            if (!isset($transient->no_update) || !is_array($transient->no_update)) {
+                $transient->no_update = [];
+            }
+            unset($transient->response[$this->basename]);
+            $transient->no_update[$this->basename] = (object) [
+                'slug'        => $this->slug,
+                'plugin'      => $this->basename,
+                'new_version' => $this->version,
+                'package'     => '',
+                'url'         => $release['html_url'] ?? '',
+            ];
             return $transient;
         }
 
