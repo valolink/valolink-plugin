@@ -39,6 +39,8 @@ function sanitize_text_field(string $s): string { return trim(strip_tags($s)); }
 function sanitize_textarea_field(string $s): string { return trim(strip_tags($s)); }
 function esc_url_raw(string $s): string { return trim($s); }
 function wp_json_encode($v): string { return json_encode($v); }
+function add_filter(string $hook, callable $callback, int $priority = 10, int $args = 1): bool { return true; }
+function remove_filter(string $hook, callable $callback, int $priority = 10): bool { return true; }
 function wp_kses_allowed_html(string $context): array { return ['p' => [], 'strong' => []]; }
 function wp_kses(string $content, array $allowed): string
 {

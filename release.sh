@@ -34,6 +34,16 @@ if [ -n "$(git -C "$ROOT" status --porcelain)" ]; then
     exit 1
 fi
 
+# The tests that need no WordPress, plus the WP_LOAD ones when it is set.
+# SKIP_TESTS=1 releases anyway.
+if [ "${SKIP_TESTS:-}" != "1" ]; then
+    echo "==> tests"
+    if ! "$ROOT/tests/run.sh"; then
+        echo "error: tests failed. Fix them, or release anyway with SKIP_TESTS=1." >&2
+        exit 1
+    fi
+fi
+
 # --- resolve current + new version --------------------------------------------
 
 header_version() {

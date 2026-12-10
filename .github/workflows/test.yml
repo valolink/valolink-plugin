@@ -1,0 +1,20 @@
+name: Tests
+
+# The tests that need only PHP and Node (tests/run.sh), on every push. The
+# WordPress-backed ones run locally with WP_LOAD set; release.sh runs both.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # The runner image ships PHP 8.3 and Node; the plugin requires PHP 8.2.
+      - name: Run tests
+        run: |
+          php -v | head -1
+          tests/run.sh
