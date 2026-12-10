@@ -37,7 +37,7 @@ final class CommentsModule implements Module
 
     public function register(): void
     {
-        add_action('init', [CommentTable::class, 'maybe_install']);
+        add_action('init', [$this, 'maybe_install']);
         add_action('rest_api_init', [$this, 'register_routes']);
         add_action('admin_bar_menu', [$this, 'add_admin_bar'], 90);
         add_action('admin_menu', [$this, 'add_admin_page']);
@@ -48,6 +48,19 @@ final class CommentsModule implements Module
         add_action(self::PURGE_HOOK, [$this, 'purge']);
         if (!wp_next_scheduled(self::PURGE_HOOK)) {
             wp_schedule_event(time() + DAY_IN_SECONDS, 'daily', self::PURGE_HOOK);
+        }
+    }
+
+    /**
+     * The table check costs an option read and a SHOW TABLES. Only signed-in
+     * people comment, so a visitor's page view never pays for it; everything
+     * that reads the table without a login (Accesslink, the purge) asks
+     * CommentTable::exists() itself.
+     */
+    public function maybe_install(): void
+    {
+        if (is_admin() || is_user_logged_in()) {
+            CommentTable::maybe_install();
         }
     }
 
@@ -107,7 +120,7 @@ final class CommentsModule implements Module
             return;
         }
         $version = defined('VALOLINK_PLUGIN_VERSION') ? VALOLINK_PLUGIN_VERSION : '0';
-        $url     = defined('VALOLINK_PLUGIN_URL') ? VALOLINK_PLUGIN_URL : plugin_dir_url(dirname(__DIR__, 2) . '/valolink-plugin.php');
+        $url     = defined('VALOLINK_PLUGIN_URL') ? VALOLINK_PLUGIN_URL : plugin_dir_url(dirname(__DIR__, 3) . '/valolink-plugin.php');
         wp_enqueue_style('valolink-comments', $url . 'assets/comments/comments.css', [], $version);
         wp_enqueue_script('valolink-comments', $url . 'assets/comments/comments.js', [], $version, true);
         $user = wp_get_current_user();
