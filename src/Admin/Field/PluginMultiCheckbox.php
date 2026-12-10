@@ -22,7 +22,7 @@ final class PluginMultiCheckbox
         array $checked,
         string $description = '',
     ): void {
-        $plugins = self::active_plugins_with_names();
+        $plugins = self::active_plugins_with_names($checked);
 
         if (empty($plugins)) {
             echo '<p>' . esc_html__('No other active plugins found.', 'valolink-plugin') . '</p>';
@@ -80,11 +80,20 @@ final class PluginMultiCheckbox
      * Return active plugins as [file_path => display_name], excluding this plugin,
      * sorted alphabetically by name.
      *
+     * On a staging copy the mu-loader filters `active_plugins`, so the plugins
+     * it has switched off are not in the list WordPress gives us. $also names
+     * the ones already chosen: they stay in the list while installed, or a save
+     * on the copy would drop them from the setting.
+     *
+     * @param  string[] $also
      * @return array<string, string>
      */
-    public static function active_plugins_with_names(): array
+    public static function active_plugins_with_names(array $also = []): array
     {
-        $active_files = (array) get_option('active_plugins', []);
+        $active_files = array_unique(array_merge(
+            (array) get_option('active_plugins', []),
+            array_filter($also, 'is_string'),
+        ));
 
         if (defined('VALOLINK_PLUGIN_BASENAME')) {
             $active_files = array_diff($active_files, [VALOLINK_PLUGIN_BASENAME]);
@@ -97,7 +106,7 @@ final class PluginMultiCheckbox
         $plugins = [];
         foreach ($active_files as $file) {
             $path = WP_PLUGIN_DIR . '/' . $file;
-            if (!is_file($path)) {
+            if (!is_string($file) || validate_file($file) !== 0 || !is_file($path)) {
                 continue;
             }
             $data     = get_plugin_data($path, false, false);
