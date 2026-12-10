@@ -9,6 +9,8 @@ use Valolink\Plugin\Admin\NoticeAudience;
 use Valolink\Plugin\Admin\SettingsPage;
 use Valolink\Plugin\Context;
 use Valolink\Plugin\Module;
+use Valolink\Plugin\Modules\Accesslink\AccesslinkModule;
+use Valolink\Plugin\Modules\EngineLink\EngineLinkModule;
 use Valolink\Plugin\Settings;
 
 final class StagingModule implements Module
@@ -683,7 +685,9 @@ final class StagingModule implements Module
         if (is_wp_error($errors) || $errors === true) {
             return $errors;
         }
-        if (is_user_logged_in()) {
+        // A visitor let in with the bypass link gets the REST calls the pages
+        // they see make (the form guard token, a form's submit).
+        if (is_user_logged_in() || $this->has_valid_bypass_cookie() || self::is_key_authenticated_rest()) {
             return $errors;
         }
         return new \WP_Error(
@@ -691,6 +695,33 @@ final class StagingModule implements Module
             __('Staging mode: login required.', 'valolink-plugin'),
             ['status' => 401],
         );
+    }
+
+    /**
+     * EngineLink and Accesslink sign in with their own Bearer key, checked in
+     * each route's permission callback, which runs after this filter. Only the
+     * namespace and the presence of a key are looked at here; a wrong key is
+     * still refused by the route.
+     */
+    private static function is_key_authenticated_rest(): bool
+    {
+        $header = $_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '';
+        if (!is_string($header) || !str_starts_with($header, 'Bearer ')) {
+            return false;
+        }
+
+        $route = $GLOBALS['wp']->query_vars['rest_route'] ?? '';
+        if (!is_string($route) || $route === '') {
+            return false;
+        }
+        $route = '/' . ltrim($route, '/');
+
+        foreach ([EngineLinkModule::REST_NAMESPACE, AccesslinkModule::REST_NAMESPACE] as $namespace) {
+            if (str_starts_with($route, '/' . $namespace . '/')) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public function enforce_coming_soon(): void
