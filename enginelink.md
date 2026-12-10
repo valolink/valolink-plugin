@@ -81,12 +81,15 @@ Full snapshot of the site's current state. This is the main endpoint EngineLink 
     "total_count": 847
   },
   "database": {
-    "size_mb": 42.3
+    "size_mb": 42.3,
+    "autoload_kb": 312.4,
+    "autoload_top": [{ "name": "rewrite_rules", "kb": 96.2 }]
   },
   "health": {
     "loopback_ok": true,
     "scheduled_events_ok": true,
-    "https_ok": true
+    "https_ok": true,
+    "search_engines_allowed": true
   },
   "staging": {
     "module_enabled": true,
@@ -99,6 +102,13 @@ Full snapshot of the site's current state. This is the main endpoint EngineLink 
   }
 }
 ```
+
+`database.autoload_kb` is the size of the options WordPress loads on every request and
+`autoload_top` the five largest of them (null and empty when they could not be read); several
+hundred kB and up slows every page. `health.search_engines_allowed` is false while Settings →
+Reading has "Discourage search engines" ticked, which on a live site is a launch leftover. On a
+staging copy the Staging module blocks indexing by other means and this field stays as copied.
+Both since 0.2.27.
 
 `staging` reports the Staging module's declared-production-host model: `reason` is one of
 `forced`, `undeclared`, `mismatch`, `match`, or `module_off`. A production site with

@@ -226,7 +226,34 @@ final class StatusCollector
 
         return [
             'size_mb' => $size !== null ? (float) $size : null,
-        ];
+        ] + $this->autoload();
+    }
+
+    /**
+     * The options WordPress loads on every request: their total size and the
+     * five largest, an early sign of a slow site. Counted from the set this
+     * request already holds, so it costs no query. Never throws.
+     *
+     * @return array{autoload_kb: float|null, autoload_top: list<array{name: string, kb: float}>}
+     */
+    private function autoload(): array
+    {
+        try {
+            $sizes = [];
+            foreach (wp_load_alloptions() as $name => $value) {
+                $sizes[(string) $name] = strlen(is_scalar($value) ? (string) $value : (string) maybe_serialize($value));
+            }
+            arsort($sizes);
+
+            $top = [];
+            foreach (array_slice($sizes, 0, 5, true) as $name => $bytes) {
+                $top[] = ['name' => $name, 'kb' => round($bytes / 1024, 1)];
+            }
+
+            return ['autoload_kb' => round(array_sum($sizes) / 1024, 1), 'autoload_top' => $top];
+        } catch (\Throwable) {
+            return ['autoload_kb' => null, 'autoload_top' => []];
+        }
     }
 
     private function health(): array
@@ -246,6 +273,8 @@ final class StatusCollector
             'loopback_ok'         => null, // requires an outbound HTTP request; deferred to EngineLink
             'scheduled_events_ok' => $cron_ok,
             'https_ok'            => str_starts_with((string) get_option('home', ''), 'https://'),
+            // "Discourage search engines" left on after launch hides a live site.
+            'search_engines_allowed' => (string) get_option('blog_public', '1') !== '0',
         ];
     }
 }
