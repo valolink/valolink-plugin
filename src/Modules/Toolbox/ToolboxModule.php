@@ -80,6 +80,7 @@ final class ToolboxModule implements Module
             add_filter('upload_mimes',                [$this, 'add_svg_mime']);
             add_filter('wp_check_filetype_and_ext',   [$this, 'permit_svg_check'], 10, 4);
             add_filter('wp_handle_upload_prefilter',  [$this, 'sanitize_uploaded_svg']);
+            add_filter('wp_handle_sideload_prefilter', [$this, 'sanitize_uploaded_svg']);
         }
         if ($this->is_enabled('allow_json_uploads')) {
             add_filter('upload_mimes',              [$this, 'add_json_mime']);
@@ -346,8 +347,8 @@ final class ToolboxModule implements Module
     /** @param array<string, string> $mimes */
     public function add_svg_mime(array $mimes): array
     {
-        $mimes['svg']  = 'image/svg+xml';
-        $mimes['svgz'] = 'image/svg+xml';
+        // Not .svgz: a gzipped file would reach the library unsanitized.
+        $mimes['svg'] = 'image/svg+xml';
         return $mimes;
     }
 
@@ -359,7 +360,7 @@ final class ToolboxModule implements Module
      */
     public function permit_svg_check(array $check, string $file, string $filename, $mimes): array
     {
-        if (preg_match('/\.svgz?$/i', $filename)) {
+        if (preg_match('/\.svg$/i', $filename)) {
             $check['ext']             = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
             $check['type']            = 'image/svg+xml';
             $check['proper_filename'] = $filename;
@@ -368,8 +369,7 @@ final class ToolboxModule implements Module
     }
 
     /**
-     * Sanitize SVGs at upload time: parse the file, strip <script> elements, on* attributes,
-     * and javascript: URLs. Anything we can't parse is rejected outright.
+     * Sanitize SVGs at upload time (SvgSanitizer). Anything we can't parse is rejected outright.
      *
      * @param array<string, mixed> $file  Upload entry from $_FILES.
      * @return array<string, mixed>
@@ -377,8 +377,13 @@ final class ToolboxModule implements Module
     public function sanitize_uploaded_svg(array $file): array
     {
         $name = (string) ($file['name'] ?? '');
+        if (preg_match('/\.svgz$/i', $name)) {
+            // Another plugin may still allow the type; it cannot be checked without unpacking.
+            $file['error'] = __('Compressed SVG (.svgz) files cannot be checked. Upload the plain .svg instead.', 'valolink-plugin');
+            return $file;
+        }
         if (!preg_match('/\.svg$/i', $name)) {
-            return $file; // svgz (gzipped) we leave alone — sanitization would need decompression.
+            return $file;
         }
         $tmp = (string) ($file['tmp_name'] ?? '');
         if ($tmp === '' || !is_readable($tmp)) {
@@ -391,7 +396,7 @@ final class ToolboxModule implements Module
             return $file;
         }
 
-        $sanitized = $this->sanitize_svg_string($contents);
+        $sanitized = SvgSanitizer::sanitize($contents);
         if ($sanitized === null) {
             $file['error'] = __('Could not parse the SVG file. Refusing to upload.', 'valolink-plugin');
             return $file;
@@ -402,75 +407,6 @@ final class ToolboxModule implements Module
         }
 
         return $file;
-    }
-
-    /** Returns sanitized SVG, or null if parsing failed. */
-    private function sanitize_svg_string(string $svg): ?string
-    {
-        // DOMDocument with libxml — load without external entities (XXE guard).
-        $previous = libxml_use_internal_errors(true);
-        $doc = new \DOMDocument();
-        $doc->preserveWhiteSpace = true;
-        $doc->formatOutput       = false;
-
-        $opts = LIBXML_NONET;
-        if (defined('LIBXML_NOENT')) {
-            // Don't expand entities — keep them as-is so we don't accidentally process malicious ones.
-        }
-
-        $loaded = $doc->loadXML($svg, $opts);
-        libxml_clear_errors();
-        libxml_use_internal_errors($previous);
-        if (!$loaded) {
-            return null;
-        }
-
-        $this->scrub_node($doc->documentElement);
-
-        $output = $doc->saveXML();
-        return $output === false ? null : $output;
-    }
-
-    private function scrub_node(?\DOMNode $node): void
-    {
-        if ($node === null) {
-            return;
-        }
-
-        // Walk a copy of childNodes since we may remove during iteration.
-        $children = [];
-        foreach ($node->childNodes as $child) {
-            $children[] = $child;
-        }
-        foreach ($children as $child) {
-            if ($child instanceof \DOMElement) {
-                $tag = strtolower($child->nodeName);
-                if ($tag === 'script' || $tag === 'foreignobject' || $tag === 'handler') {
-                    $node->removeChild($child);
-                    continue;
-                }
-                // Strip on* event attrs and javascript: URLs.
-                $attrs_to_remove = [];
-                foreach ($child->attributes as $attr) {
-                    $aname = strtolower($attr->nodeName);
-                    $aval  = (string) $attr->nodeValue;
-                    if (str_starts_with($aname, 'on')) {
-                        $attrs_to_remove[] = $attr->nodeName;
-                        continue;
-                    }
-                    if (($aname === 'href' || $aname === 'xlink:href') && preg_match('/^\s*javascript:/i', $aval)) {
-                        $attrs_to_remove[] = $attr->nodeName;
-                    }
-                }
-                foreach ($attrs_to_remove as $aname) {
-                    $child->removeAttribute($aname);
-                }
-                $this->scrub_node($child);
-            } elseif ($child instanceof \DOMProcessingInstruction) {
-                // Drop processing instructions (e.g. xml-stylesheet).
-                $node->removeChild($child);
-            }
-        }
     }
 
     // -------------------------------------------------------------------------
