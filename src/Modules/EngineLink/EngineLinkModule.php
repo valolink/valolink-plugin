@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Valolink\Plugin\Modules\EngineLink;
 
 use Valolink\Plugin\Admin\SettingsPage;
+use Valolink\Plugin\CacheCleaner;
 use Valolink\Plugin\Context;
 use Valolink\Plugin\Module;
 use Valolink\Plugin\Modules\Umami\UmamiModule;
@@ -257,7 +258,7 @@ final class EngineLinkModule implements Module
 
         $after = $this->module_state($id, $module);
         // Cached pages were built with the old settings, and nobody is in wp-admin to clear them.
-        $after['cache_purged'] = $after !== $before && self::purge_page_cache();
+        $after['cache_purged'] = $after !== $before && CacheCleaner::purge_site();
 
         return new \WP_REST_Response($after);
     }
@@ -281,20 +282,6 @@ final class EngineLinkModule implements Module
             'enabled'  => $this->settings->is_module_enabled($id),
             'settings' => $module->remote_settings(),
         ];
-    }
-
-    private static function purge_page_cache(): bool
-    {
-        try {
-            if (function_exists('rocket_clean_domain')) {
-                rocket_clean_domain();
-                return true;
-            }
-        } catch (\Throwable $e) {
-            error_log('[valolink-plugin] enginelink: page cache not cleared: ' . $e->getMessage());
-        }
-
-        return false;
     }
 
     /** ?since=<ISO 8601 or unix>, default 24 h back, at most 14 days. */

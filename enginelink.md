@@ -368,7 +368,8 @@ the same validation as its wp-admin form.
 `PUT` (POST and PATCH too) takes a JSON body with `enabled` and/or `settings`; whatever is left
 out stays as it is, so `{"enabled": true, "settings": {"website_id": "…"}}` adds the tracker and
 touches nothing else. It answers the state after the change plus `cache_purged` (true when
-something changed and WP Rocket's cache was cleared; other page caches are not touched).
+something changed and a page cache was cleared: WP Rocket, LiteSpeed Cache, W3 Total Cache or
+WP Super Cache, whichever the site runs).
 `settings` is in the shape `GET` gives, so it can be sent back as read.
 
 Umami's settings: `website_id` (the Umami website UUID; `""` or `null` clears it and the

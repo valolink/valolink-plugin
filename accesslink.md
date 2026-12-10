@@ -34,7 +34,7 @@ A change ends in exactly one of: `applied`, `rejected`, `failed`, `stale`.
 
 Rejecting a `create` or `create_translation` trashes the draft it made, and a rejected translation is also **unlinked from its translation group** first. Without that, rejecting was a one-way door: the trashed draft still held the language, so re-proposing the same translation was refused as `already_translated`, pointing the agent at a post in the trash. Proposing now also ignores group members whose post is trashed or gone, so translations rejected before this still do not block a retry.
 
-Changes that are not post saves purge the page cache explicitly (`CacheCleaner`). Post edits need no help — a caching plugin hooks `save_post` and clears the right pages, confirmed by probe against a warmed cache. A menu is not a post, so nothing fires, and the change would be real but invisible until something else happened to clear the cache.
+Changes that are not post saves purge the page cache explicitly (`CacheCleaner`, shared with EngineLink's module route). Post edits need no help — a caching plugin hooks `save_post` and clears the right pages, confirmed by probe against a warmed cache. A menu is not a post, so nothing fires, and the change would be real but invisible until something else happened to clear the cache.
 
 A rejection may carry `review_note` — the reviewer saying why, entered next to the Reject button and returned to the agent on `GET /changes/{id}`. Without it a rejection teaches nothing and the same proposal comes back; it is the only feedback channel the loop has.
 

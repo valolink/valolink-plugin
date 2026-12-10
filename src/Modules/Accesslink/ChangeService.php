@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Valolink\Plugin\Modules\Accesslink;
 
+use Valolink\Plugin\CacheCleaner;
 use Valolink\Plugin\Modules\Accesslink\Seo\SeoAdapterFactory;
 use Valolink\Plugin\Modules\Accesslink\Translation\TranslationAdapterFactory;
 use Valolink\Plugin\Modules\Logging\EventLogger;
