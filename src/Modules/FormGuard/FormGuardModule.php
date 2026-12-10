@@ -326,7 +326,9 @@ final class FormGuardModule implements Module
         if ($status !== 'spam' || $this->cf7_rejected === null) {
             return $message;
         }
-        $text = 'Viestin lähetys ei onnistunut. Päivitä sivu ja yritä uudelleen. Jos ongelma toistuu, ota meihin yhteyttä puhelimitse tai sähköpostitse.';
+        $text = self::is_finnish()
+            ? 'Viestin lähetys ei onnistunut. Päivitä sivu ja yritä uudelleen. Jos ongelma toistuu, ota meihin yhteyttä puhelimitse tai sähköpostitse.'
+            : 'Your message could not be sent. Please reload the page and try again. If the problem continues, contact us by phone or email.';
         return apply_filters('valolink_cf7_guard_message', $text, $this->cf7_rejected);
     }
 
@@ -417,8 +419,24 @@ final class FormGuardModule implements Module
 
     private function message(): string
     {
-        $text = 'Lomakkeen lähetys ei onnistunut, koska sivun turvatarkistus ei mennyt läpi. Päivitä sivu ja yritä uudelleen.';
+        $text = self::is_finnish()
+            ? 'Lomakkeen lähetys ei onnistunut, koska sivun turvatarkistus ei mennyt läpi. Päivitä sivu ja yritä uudelleen.'
+            : 'The form could not be sent because the page\'s security check did not pass. Please reload the page and try again.';
         return (string) apply_filters('valolink_form_guard_message', $text);
+    }
+
+    /**
+     * The plugin has no translation files and our sites are Finnish, so the
+     * visitor-facing texts are chosen by locale here. Contact Form 7 posts the
+     * form's own locale, which on a multilingual site is the page's language
+     * where the REST request's locale is the site default.
+     */
+    private static function is_finnish(): bool
+    {
+        $locale = isset($_POST['_wpcf7_locale']) && is_string($_POST['_wpcf7_locale']) && $_POST['_wpcf7_locale'] !== ''
+            ? $_POST['_wpcf7_locale']
+            : determine_locale();
+        return str_starts_with(strtolower($locale), 'fi');
     }
 
     // -------------------------------------------------------------------------
