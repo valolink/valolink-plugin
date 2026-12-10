@@ -52,6 +52,15 @@ gone('style @import', svg('<style>@import url(https://evil.example/x.css); .a{fi
 gone('style url() to another host', svg('<style>.a{background:url(https://evil.example/t.gif)}</style>'), 'evil');
 gone('style attribute url() to another host', svg('<rect style="fill:url(https://evil.example/t.svg#a)"/>'), 'evil');
 gone('escaped CSS', svg('<style>@\\69mport url(https://evil.example/x.css);</style>'), 'evil');
+gone('escaped url() in CSS', svg('<style>.a{background:\\75rl(https://evil.example/t.gif)}</style>'), 'evil');
+gone('use of another document', svg('<use href="https://evil.example/x.svg#id"/>'), 'evil');
+gone('use of a relative document', svg('<use xlink:href="other.svg#id"/>'), 'other.svg');
+gone('feImage from another host', svg('<filter id="f"><feImage href="https://evil.example/t.png"/></filter>'), 'evil');
+gone('image from another host', svg('<image href="https://evil.example/t.png"/>'), 'evil');
+gone('fill from another document', svg('<rect fill="url(https://evil.example/x.svg#g)"/>'), 'evil');
+gone('set writing a link through its own XLink prefix', '<svg xmlns="http://www.w3.org/2000/svg" xmlns:x="http://www.w3.org/1999/xlink"><a><set attributeName="x:href" to="https://evil.example/"/><rect/></a></svg>', 'evil');
+gone('set writing a style', svg('<rect><set attributeName="style" to="background:url(https://evil.example/t.gif)"/></rect>'), 'evil');
+gone('set writing a fill from another document', svg('<rect><set attributeName="fill" to="url(https://evil.example/x.svg#g)"/></rect>'), 'evil');
 gone('processing instruction', '<?xml version="1.0"?><?xml-stylesheet href="https://evil.example/x.css"?>' . svg('<rect/>'), 'evil');
 gone('unknown element', svg('<iframe src="https://evil.example"/>'), 'evil');
 gone('editor metadata', svg('<sodipodi:namedview xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" pagecolor="#fff"/><rect/>'), 'sodipodi:namedview');

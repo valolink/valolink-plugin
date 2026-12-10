@@ -104,7 +104,8 @@ final class SvgSanitizer
         }
         if (in_array($name, self::ANIMATIONS, true)) {
             $target = strtolower(trim($element->getAttribute('attributeName')));
-            if ($target === 'href' || $target === 'xlink:href' || str_starts_with($target, 'on')) {
+            // Any prefix can be bound to XLink (x:href), and a style can be written to load a file.
+            if ($target === 'href' || str_ends_with($target, ':href') || $target === 'style' || str_starts_with($target, 'on')) {
                 return false;
             }
         }
@@ -113,7 +114,7 @@ final class SvgSanitizer
 
     private static function scrub_attributes(\DOMElement $element): void
     {
-        $is_image = strtolower($element->localName ?? '') === 'image';
+        $tag = strtolower($element->localName ?? '');
 
         foreach (iterator_to_array($element->attributes) as $attr) {
             $name  = strtolower($attr->localName ?? $attr->nodeName);
@@ -130,7 +131,9 @@ final class SvgSanitizer
 
             $drop = str_starts_with($name, 'on')
                 || preg_match('/(?:javascript|vbscript|livescript):|(?<![a-z0-9_\-])data:(?!image\/(?:png|jpe?g|gif|webp)[;,])/', $value) === 1
-                || ($name === 'href' && !self::link_allowed($value, $is_image));
+                || ($name === 'href' && !self::link_allowed($value, $tag))
+                // fill, filter, mask, clip-path and the animations that write them: this file's own ids only.
+                || preg_match('/url\((?![\'"]?#)/', $value) === 1;
 
             if ($drop) {
                 $element->removeAttributeNode($attr);
@@ -138,20 +141,25 @@ final class SvgSanitizer
         }
     }
 
-    /** A fragment of this file, a web address, or (on an image) an embedded bitmap. */
-    private static function link_allowed(string $value, bool $is_image): bool
+    /**
+     * A link out is for <a> alone. <image> takes an embedded bitmap, and
+     * everything else that references (use, feImage, textPath, gradients)
+     * only an id in this file: a web address there would pull another
+     * document into the drawing.
+     */
+    private static function link_allowed(string $value, string $tag): bool
     {
         if ($value === '' || str_starts_with($value, '#')) {
             return true;
         }
-        if (preg_match('/^data:image\/(?:png|jpe?g|gif|webp)[;,]/', $value)) {
-            return $is_image;
+        if ($tag === 'image') {
+            return preg_match('/^data:image\/(?:png|jpe?g|gif|webp)[;,]/', $value) === 1;
         }
-        if (preg_match('/^(?:https?:)?\/\//', $value)) {
-            return true;
+        if ($tag !== 'a') {
+            return false;
         }
-        // Relative paths are fine; any other scheme (data:, file:, blob: …) is not.
-        return !preg_match('/^[a-z][a-z0-9+.\-]*:/', $value);
+        // A web address or a relative path; no other scheme (data:, file:, blob: …).
+        return preg_match('/^(?:https?:)?\/\//', $value) === 1 || !preg_match('/^[a-z][a-z0-9+.\-]*:/', $value);
     }
 
     /** Lowercased, without the whitespace and control characters browsers ignore inside a URL scheme. */
@@ -163,19 +171,19 @@ final class SvgSanitizer
     /** CSS cannot run code in a current browser, but it can load other files: no @import, no script URLs. */
     private static function scrub_css(string $css): string
     {
-        // Escapes (\6a avascript) and comments can spell a blocked word in pieces: such CSS goes whole.
+        // An escape can spell any blocked word (\75rl, @\69mport), so CSS with a backslash goes whole.
         $compact = self::compact($css);
-        if (preg_match('/(?:javascript|vbscript):|expression\(|-moz-binding|behavior:/', $compact)
-            || (str_contains($css, '\\') && preg_match('/@|url/i', $css))) {
+        if (str_contains($css, '\\') || preg_match('/(?:javascript|vbscript):|expression\(|-moz-binding|behavior:/', $compact)) {
             return '';
         }
         $css = (string) preg_replace('/@import[^;]*;?/i', '', $css);
         // url() may only point inside this file (#gradient) or at an embedded bitmap.
         return (string) preg_replace_callback(
             '/url\(\s*([\'"]?)(.*?)\1\s*\)/is',
-            static fn (array $m): string => self::link_allowed(self::compact($m[2]), true) && (str_starts_with(trim($m[2]), '#') || str_starts_with(self::compact($m[2]), 'data:'))
-                ? $m[0]
-                : 'none',
+            static function (array $m): string {
+                $target = self::compact($m[2]);
+                return str_starts_with($target, '#') || preg_match('/^data:image\/(?:png|jpe?g|gif|webp)[;,]/', $target) ? $m[0] : 'none';
+            },
             $css,
         );
     }
