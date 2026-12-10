@@ -113,7 +113,6 @@ final class Plugin
             label: static fn (): string => __('Staging', 'valolink-plugin'),
             description: static fn (): string => __('Detects staging environments (or forces staging mode) and lets you switch on per-feature controls: block indexing, intercept mail, disable Woo gateways, require login, redirect to a "coming soon" page, disable specific plugins, and block auto-updates. Configure under Valolink → Staging.', 'valolink-plugin'),
             class: StagingModule::class,
-            default_enabled: false,
             constructor_args: [$settings],
         ));
 
@@ -122,7 +121,6 @@ final class Plugin
             label: static fn (): string => __('EngineLink', 'valolink-plugin'),
             description: static fn (): string => __('Exposes REST endpoints for EngineLink to pull site inventory (WP version, PHP, plugins, health). Requires an API key set below.', 'valolink-plugin'),
             class: EngineLinkModule::class,
-            default_enabled: false,
             constructor_args: [$settings],
         ));
 
@@ -131,7 +129,6 @@ final class Plugin
             label: static fn (): string => __('Blocks', 'valolink-plugin'),
             description: static fn (): string => __('Block support shared by our sites. For now: GenerateBlocks Text blocks can be override slots in synced patterns, so each page fills in its own text.', 'valolink-plugin'),
             class: BlocksModule::class,
-            default_enabled: false,
             constructor_args: [$settings],
         ));
 
@@ -140,7 +137,6 @@ final class Plugin
             label: static fn (): string => __('Accesslink', 'valolink-plugin'),
             description: static fn (): string => __('Lets an authorised agent propose content changes over REST. Nothing is applied until a human approves it under Valolink → Accesslink. Needs its own API key and an explicit "accept new changes" toggle before it will take anything.', 'valolink-plugin'),
             class: AccesslinkModule::class,
-            default_enabled: false,
             constructor_args: [$settings],
         ));
 
@@ -149,7 +145,6 @@ final class Plugin
             label: static fn (): string => __('Event Log', 'valolink-plugin'),
             description: static fn (): string => __('Records site events (logins, plugin/theme changes, user changes, publishes) into a local table. Exposed to EngineLink via the same REST namespace. Pruned daily; retention configurable.', 'valolink-plugin'),
             class: LoggingModule::class,
-            default_enabled: true,
             constructor_args: [$settings],
         ));
 
@@ -158,7 +153,6 @@ final class Plugin
             label: static fn (): string => __('Scripts', 'valolink-plugin'),
             description: static fn (): string => __('Manage JavaScript snippets and external script URLs with per-snippet loading strategy (head/async/defer/footer/on-interaction/on-scroll) and frontend/admin/logged-in/logged-out placement. Configure under Valolink → Scripts.', 'valolink-plugin'),
             class: ScriptsModule::class,
-            default_enabled: false,
             constructor_args: [$settings],
         ));
 
@@ -167,7 +161,6 @@ final class Plugin
             label: static fn (): string => __('Umami', 'valolink-plugin'),
             description: static fn (): string => __('Adds our Umami analytics tracker to the front end for the website ID set under Valolink → Umami. Editors and wp-admin are not tracked (logged-in shop customers are), and nothing is added on staging.', 'valolink-plugin'),
             class: UmamiModule::class,
-            default_enabled: false,
             constructor_args: [$settings],
         ));
 
@@ -176,7 +169,6 @@ final class Plugin
             label: static fn (): string => __('GenerateBlocks v2 conversion', 'valolink-plugin'),
             description: static fn (): string => __('Converts GenerateBlocks v1 blocks (container, grid, headline, button, image, Pro accordion) to v2 blocks with GenerateBlocks\' own transforms: preview a post converted in the editor, or convert many in a row, each backed up first with a Restore button. wp-admin only; switch it off when the site is done. Under Valolink → GenerateBlocks v2.', 'valolink-plugin'),
             class: GbConvertModule::class,
-            default_enabled: false,
             constructor_args: [$settings],
         ));
 
@@ -185,7 +177,6 @@ final class Plugin
             label: static fn (): string => __('Maintenance page', 'valolink-plugin'),
             description: static fn (): string => __('The customer\'s logo, colours and fonts on the page visitors see while WordPress updates, instead of the grey "Briefly unavailable for scheduled maintenance" box. Its own settings, optionally imported from Avada or GeneratePress. Configure under Valolink → Maintenance page.', 'valolink-plugin'),
             class: MaintenancePageModule::class,
-            default_enabled: false,
             constructor_args: [$settings],
         ));
 
@@ -194,7 +185,6 @@ final class Plugin
             label: static fn (): string => __('Asset Versioning', 'valolink-plugin'),
             description: static fn (): string => __('Stamps every local script and style URL with the file\'s modification time, front end and wp-admin. Our servers cache assets for ten years, which is only safe when the URL changes as the file does — and WordPress\'s default version does not change when a plugin updates, so visitors keep running the old file until they hard-refresh. Also hides the WordPress version from asset URLs without breaking cache busting. Configure under Valolink → Asset Versioning.', 'valolink-plugin'),
             class: AssetVersionModule::class,
-            default_enabled: false,
             constructor_args: [$settings],
         ));
 
@@ -203,7 +193,6 @@ final class Plugin
             label: static fn (): string => __('Email (Resend)', 'valolink-plugin'),
             description: static fn (): string => __('Routes wp_mail() through Resend\'s HTTPS API — avoids blocked SMTP ports. Force From email/name, default Reply-To, BCC catch-all, fallback on failure, admin alerts, and a one-click test send. Per-message logging goes through the Event Log module. Configure under Valolink → Email.', 'valolink-plugin'),
             class: EmailModule::class,
-            default_enabled: false,
             constructor_args: [$settings],
         ));
 
@@ -212,7 +201,6 @@ final class Plugin
             label: static fn (): string => __('Security', 'valolink-plugin'),
             description: static fn (): string => __('Per-feature hardening toggles (disable XML-RPC, etc.). Configure under Valolink → Security.', 'valolink-plugin'),
             class: SecurityModule::class,
-            default_enabled: false,
             constructor_args: [$settings],
         ));
 
@@ -221,7 +209,6 @@ final class Plugin
             label: static fn (): string => __('Form guard', 'valolink-plugin'),
             description: static fn (): string => __('Spam check for Contact Form 7, Avada Forms, WooCommerce sign-in, lost password, comments and reviews, and registration: a signed single-use token fetched by JavaScript plus an invisible decoy field. Replaces WP Armour and the standalone Valolink CF7 Guard; rejections go to the Event Log. Configure under Valolink → Form guard.', 'valolink-plugin'),
             class: FormGuardModule::class,
-            default_enabled: false,
             constructor_args: [$settings],
         ));
 
@@ -230,7 +217,6 @@ final class Plugin
             label: static fn (): string => __('Comments', 'valolink-plugin'),
             description: static fn (): string => __('Comment mode on the front end for editors and administrators: click a part of a page, write, send. Comments pin to what they were written on and can be read through Accesslink with the block they concern.', 'valolink-plugin'),
             class: CommentsModule::class,
-            default_enabled: true,
         ));
 
         $registry->register(new ModuleManifest(
@@ -238,7 +224,6 @@ final class Plugin
             label: static fn (): string => __('Toolbox', 'valolink-plugin'),
             description: static fn (): string => __('Grab-bag of small toggles (allow SVG uploads, …) that don\'t justify a module of their own. Configure under Valolink → Toolbox.', 'valolink-plugin'),
             class: ToolboxModule::class,
-            default_enabled: false,
             constructor_args: [$settings],
         ));
     }

@@ -16,7 +16,6 @@ final class ModuleManifest
         private readonly \Closure $label,
         private readonly \Closure $description,
         public readonly string $class,
-        public readonly bool $default_enabled = false,
         public readonly array $constructor_args = [],
     ) {}
 
