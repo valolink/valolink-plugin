@@ -83,6 +83,10 @@ final class Plugin
     {
         // A file in wp-content outlives the plugin otherwise.
         MaintenancePageModule::on_disable();
+        // The staging loader reads the settings by itself: left in place it
+        // would keep switching plugins off on a copy with no settings page to
+        // show why. Activation installs it again.
+        MuPluginInstaller::remove();
 
         foreach (_get_cron_array() ?: [] as $timestamp => $hooks) {
             foreach (array_keys($hooks) as $hook) {
