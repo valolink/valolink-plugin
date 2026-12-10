@@ -54,7 +54,22 @@ fixes(
     '<img srcset="https://other.com/a.jpg 1x, https://other.com/b.jpg 2x">',
     2,
 );
-fixes('css url()', '<div style="background:url(http://other.com/a.png)">', '<div style="background:url(https://other.com/a.png)">', 1);
+fixes(
+    'lazy srcset',
+    '<img data-lazy-srcset="http://other.com/a.jpg 1x, http://other.com/b.jpg 2x">',
+    '<img data-lazy-srcset="https://other.com/a.jpg 1x, https://other.com/b.jpg 2x">',
+    2,
+);
+fixes(
+    'preload imagesrcset',
+    '<link rel="preload" as="image" href="http://other.com/a.jpg" imagesrcset="http://other.com/a.jpg 1x, http://other.com/b.jpg 2x">',
+    '<link rel="preload" as="image" href="https://other.com/a.jpg" imagesrcset="https://other.com/a.jpg 1x, https://other.com/b.jpg 2x">',
+    3,
+);
+fixes('css @import', '<style>@import "http://fonts.other.com/css?family=Lato";</style>', '<style>@import "https://fonts.other.com/css?family=Lato";</style>', 1);
+fixes("css @import ''", "<style>@import  'http://other.com/a.css' screen;</style>", "<style>@import  'https://other.com/a.css' screen;</style>", 1);
+fixes('css @import url()', '<style>@import url(http://other.com/a.css);</style>', '<style>@import url(https://other.com/a.css);</style>', 1);
+fixes('css url()','<div style="background:url(http://other.com/a.png)">', '<div style="background:url(https://other.com/a.png)">', 1);
 fixes("css url('')", "<style>.a{background:url( 'http://other.com/a.png')}</style>", "<style>.a{background:url('https://other.com/a.png')}</style>");
 fixes('stylesheet link', '<link rel="stylesheet" href="http://fonts.other.com/css">', '<link rel="stylesheet" href="https://fonts.other.com/css">', 1);
 fixes('stylesheet link, href first', "<link href='http://fonts.other.com/css' rel='stylesheet'>", "<link href='https://fonts.other.com/css' rel='stylesheet'>");

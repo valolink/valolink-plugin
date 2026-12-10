@@ -18,8 +18,8 @@ namespace Valolink\Plugin\Modules\Security;
  *   - every URL of the site's own host (with and without www), also JSON-escaped
  *     (http:\/\/), wherever it stands in the page;
  *   - for any host, the places a browser loads a resource from or posts to:
- *     src, srcset, poster, <object data>, form action, stylesheet/preload/icon
- *     <link href> and CSS url().
+ *     src, srcset (also the lazy-load and preload forms), poster, <object data>,
+ *     form action, stylesheet/preload/icon <link href>, CSS url() and @import.
  * Plain links to other sites and xmlns="http://www.w3.org/…" are left alone.
  *
  * The buffer opens at template_redirect, so it sits inside a page cache's own
@@ -99,14 +99,20 @@ final class MixedContentFixer
             '#url\(\s*(["\']?)http://#i',
             static fn(array $m): string => 'url(' . $m[1] . 'https://',
         ];
+        // @import "…" without url(); a blocked one takes its whole stylesheet with it.
+        $steps[] = [
+            '#(@import\s+["\'])http://#i',
+            static fn(array $m): string => $m[1] . 'https://',
+        ];
 
         foreach ($steps as [$pattern, $callback]) {
             $html = self::replace($pattern, $callback, $html, $count);
         }
 
-        // srcset holds several URLs in one value.
+        // srcset holds several URLs in one value; so do the lazy-load copies
+        // and a preload link's imagesrcset.
         $html = self::replace(
-            '#(\s(?:data-)?srcset\s*=\s*)(["\'])(.*?)\2#is',
+            '#(\s(?:data-lazy-|data-|image)?srcset\s*=\s*)(["\'])(.*?)\2#is',
             static function (array $m) use (&$count): string {
                 $value = str_ireplace('http://', 'https://', $m[3], $n);
                 $count += $n;
